@@ -29,25 +29,45 @@ export default function OrderConfirmation() {
     let parsed: OrderItem[] = [];
 
     try {
-      parsed = items ? JSON.parse(items as string) : [];
+      const decoded = decodeURIComponent(items as string);
+      parsed = decoded ? JSON.parse(decoded) : [];
+      console.log('🧪 Parsed items:', parsed);
     } catch (error) {
       console.error('❌ Failed to parse items:', error);
       Alert.alert('Error', 'Invalid order data.');
+      setLoading(false);
+      return;
+    }
+
+    if (!Array.isArray(parsed) || parsed.length === 0) {
+      Alert.alert('Error', 'No valid items found.');
+      setLoading(false);
+      return;
     }
 
     setOrderItems(parsed);
 
     const saveOrder = async () => {
       const user = auth.currentUser;
+      if (!user) {
+        Alert.alert('Not logged in', 'Please log in before placing an order.');
+        router.replace('/auth/Login');
+        return;
+      }
+
       const selectedSlotId = typeof slotId === 'string' ? slotId : 'unassigned';
+      const scheduledTime = new Date();
+      scheduledTime.setMinutes(scheduledTime.getMinutes() + 45);
 
       try {
         await addDoc(collection(db, 'orders'), {
-          user_id: user?.uid || 'guest',
+          user_id: user.uid,
           slot_id: selectedSlotId,
           items: parsed,
           total: parsed.reduce((sum, item) => sum + item.price * item.quantity, 0),
           created_at: Timestamp.now(),
+          scheduled_time: Timestamp.fromDate(scheduledTime),
+          status: 'confirmed',
         });
 
         console.log('✅ Order saved to Firebase');
@@ -75,15 +95,11 @@ export default function OrderConfirmation() {
             <Text style={styles.title}>✅ Order Confirmed!</Text>
             <Text style={styles.subtitle}>Your Preordered Items:</Text>
 
-            {orderItems.length === 0 ? (
-              <Text style={styles.item}>No items found in your order.</Text>
-            ) : (
-              orderItems.map((item, index) => (
-                <Text key={index} style={styles.item}>
-                  • {item.name} × {item.quantity} — ₹{item.price * item.quantity}
-                </Text>
-              ))
-            )}
+            {orderItems.map((item, index) => (
+              <Text key={index} style={styles.item}>
+                • {item.name} × {item.quantity} — ₹{item.price * item.quantity}
+              </Text>
+            ))}
 
             <Text style={styles.total}>Total: ₹{total}</Text>
             <Text style={styles.thankYou}>Thank you for using FoodSlot 🙌</Text>

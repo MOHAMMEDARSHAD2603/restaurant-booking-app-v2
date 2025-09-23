@@ -2,13 +2,14 @@ import { useRouter } from 'expo-router';
 import { collection, getDocs } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
 import {
-    ActivityIndicator,
-    Button,
-    FlatList,
-    SafeAreaView,
-    StyleSheet,
-    Text,
-    View,
+  ActivityIndicator,
+  Alert,
+  Button,
+  FlatList,
+  SafeAreaView,
+  StyleSheet,
+  Text,
+  View,
 } from 'react-native';
 import { db } from '../../lib/firebaseConfig';
 
@@ -18,6 +19,7 @@ type Order = {
   items: { name: string; price: number; quantity: number }[];
   total: number;
   created_at: { seconds: number };
+  status?: string;
 };
 
 export default function AdminDashboard() {
@@ -36,6 +38,7 @@ export default function AdminDashboard() {
         setOrders(data);
       } catch (error) {
         console.error('❌ Error fetching orders:', error);
+        Alert.alert('Error', 'Failed to load orders.');
       } finally {
         setLoading(false);
       }
@@ -78,6 +81,15 @@ export default function AdminDashboard() {
                   ))}
                 </View>
                 <Text style={styles.timestamp}>🗓️ {formatDate(item.created_at)}</Text>
+                <Text
+                  style={{
+                    color: item.status === 'cancelled' ? '#FF3B30' : '#28A745',
+                    fontWeight: '600',
+                    marginTop: 6,
+                  }}
+                >
+                  Status: {item.status === 'cancelled' ? '❌ Cancelled' : '✅ Active'}
+                </Text>
               </View>
             )}
             contentContainerStyle={{ paddingBottom: 20 }}

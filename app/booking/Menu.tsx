@@ -37,10 +37,14 @@ export default function Menu() {
     const fetchMenu = async () => {
       try {
         const snapshot = await getDocs(collection(db, 'menu_items'));
-        const items = snapshot.docs.map(doc => ({
-          id: doc.id,
-          ...doc.data(),
-        })) as MenuItem[];
+        const items = snapshot.docs.map(doc => {
+          const data = doc.data();
+          return {
+            id: doc.id,
+            name: data.name || 'Unnamed',
+            price: data.price || 0,
+          };
+        });
         setMenuItems(items);
         console.log('✅ Menu items fetched:', items);
       } catch (error) {
@@ -52,7 +56,7 @@ export default function Menu() {
     fetchMenu();
   }, []);
 
-  const addToOrder = (item: MenuItem) => {
+  const increaseItem = (item: MenuItem) => {
     setOrderItems(prev => {
       const existing = prev.find(i => i.id === item.id);
       if (existing) {
@@ -61,6 +65,20 @@ export default function Menu() {
         );
       } else {
         return [...prev, { ...item, quantity: 1 }];
+      }
+    });
+  };
+
+  const decreaseItem = (item: MenuItem) => {
+    setOrderItems(prev => {
+      const existing = prev.find(i => i.id === item.id);
+      if (!existing) return prev;
+      if (existing.quantity === 1) {
+        return prev.filter(i => i.id !== item.id);
+      } else {
+        return prev.map(i =>
+          i.id === item.id ? { ...i, quantity: i.quantity - 1 } : i
+        );
       }
     });
   };
@@ -77,13 +95,18 @@ export default function Menu() {
       return;
     }
 
+    if (orderItems.length === 0) {
+      Alert.alert('No items selected', 'Please select at least one item.');
+      return;
+    }
+
+    console.log('🧪 Sending orderItems:', orderItems);
+
     router.push({
       pathname: '/booking/OrderConfirmation',
       params: {
-        items: JSON.stringify(orderItems),
+        items: encodeURIComponent(JSON.stringify(orderItems)),
         slotId: String(slotId),
-        userId: user.uid,
-        total: String(total),
       },
     });
   };
@@ -100,15 +123,37 @@ export default function Menu() {
           <FlatList
             data={menuItems}
             keyExtractor={item => item.id}
-            renderItem={({ item }) => (
-              <TouchableOpacity
-                style={styles.card}
-                onPress={() => addToOrder(item)}
-              >
-                <Text style={styles.itemName}>{item.name}</Text>
-                <Text style={styles.itemPrice}>₹{item.price}</Text>
-              </TouchableOpacity>
-            )}
+            renderItem={({ item }) => {
+              const selected = orderItems.find(i => i.id === item.id);
+              return (
+                <View style={styles.card}>
+                  <View style={styles.row}>
+                    <View style={styles.itemInfo}>
+                      <Text style={styles.itemName}>{item.name}</Text>
+                      <Text style={styles.itemPrice}>₹{item.price}</Text>
+                    </View>
+                    <View style={styles.controls}>
+                      <TouchableOpacity
+                        style={styles.controlButton}
+                        onPress={() => decreaseItem(item)}
+                        disabled={!selected}
+                      >
+                        <Text style={styles.controlText}>−</Text>
+                      </TouchableOpacity>
+                      <Text style={styles.quantityText}>
+                        {selected ? selected.quantity : 0}
+                      </Text>
+                      <TouchableOpacity
+                        style={styles.controlButton}
+                        onPress={() => increaseItem(item)}
+                      >
+                        <Text style={styles.controlText}>+</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                </View>
+              );
+            }}
             contentContainerStyle={{ paddingBottom: 20 }}
           />
         )}
@@ -131,7 +176,7 @@ export default function Menu() {
             title="CONFIRM ORDER"
             onPress={handleConfirmOrder}
             color="#007AFF"
-            disabled={orderItems.length === 0}
+            disabled={!user || orderItems.length === 0}
           />
         </View>
       </View>
@@ -142,9 +187,19 @@ export default function Menu() {
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: '#f2f2f2' },
   container: { flex: 1, padding: 20 },
-  title: { fontSize: 26, fontWeight: 'bold', color: '#007AFF', marginBottom: 10 },
+  title: {
+    fontSize: 26,
+    fontWeight: 'bold',
+    color: '#007AFF',
+    marginBottom: 10,
+  },
   divider: { height: 1, backgroundColor: '#ddd', marginBottom: 10 },
-  empty: { fontSize: 16, color: '#888', textAlign: 'center', marginVertical: 10 },
+  empty: {
+    fontSize: 16,
+    color: '#888',
+    textAlign: 'center',
+    marginVertical: 10,
+  },
   card: {
     padding: 16,
     marginBottom: 12,
@@ -157,9 +212,43 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 2,
   },
+  row: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  itemInfo: {
+    flexShrink: 1,
+  },
   itemName: { fontSize: 18, fontWeight: '600', color: '#333' },
   itemPrice: { fontSize: 16, color: '#666', marginTop: 4 },
-  subtitle: { fontSize: 20, fontWeight: '600', marginTop: 20, marginBottom: 10 },
+  controls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  controlButton: {
+    backgroundColor: '#007AFF',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+  },
+  controlText: {
+    color: '#fff',
+    fontSize: 18,
+    fontWeight: 'bold',
+  },
+  quantityText: {
+    marginHorizontal: 12,
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#333',
+  },
+  subtitle: {
+    fontSize: 20,
+    fontWeight: '600',
+    marginTop: 20,
+    marginBottom: 10,
+  },
   orderItem: { fontSize: 16, marginVertical: 2, color: '#333' },
   total: {
     fontSize: 18,
